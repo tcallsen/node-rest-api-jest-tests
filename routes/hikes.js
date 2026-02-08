@@ -1,7 +1,7 @@
 import express from 'express';
 var router = express.Router();
 
-import { getHike, getRecentHikes } from '../services/hikeService.js';
+import { getHike, getRecentHikes, createHike } from '../services/hikeService.js';
 import { getPhotosDuringHike } from '../utils/hikeUtils.js';
 
 /**
@@ -70,6 +70,59 @@ router.get('/:hikeId/photos', async function(req, res, next) {
   }
 
   res.json(photos);
+
+});
+
+/**
+ * Express API route for creating a new hike. Validates the request body to ensure
+ * required fields are present and correctly typed.
+ * 
+ * @returns {Object} Object containing the created hike with a 201 status code.
+ * @throws Error object forwarded to Express with 400 status code if validation fails.
+ */
+router.post('/', async function(req, res, next) {
+
+  // validate 'title' - required, non-empty string
+  if (!req.body.title || typeof req.body.title !== 'string' || !req.body.title.trim()) {
+    const err = new Error("'title' is required and must be a non-empty string");
+    err.status = 400;
+    return next(err);
+  }
+
+  // validate 'date_created' - required
+  if (!req.body.date_created) {
+    const err = new Error("'date_created' is required");
+    err.status = 400;
+    return next(err);
+  }
+
+  // validate 'date_created' - must be a valid ISO 8601 date
+  if (isNaN(Date.parse(req.body.date_created))) {
+    const err = new Error("'date_created' must be a valid ISO 8601 date string");
+    err.status = 400;
+    return next(err);
+  }
+
+  // validate 'stats' - optional, but must be an object if provided
+  if (req.body.stats !== undefined && (typeof req.body.stats !== 'object' || req.body.stats === null || Array.isArray(req.body.stats))) {
+    const err = new Error("'stats' must be an object");
+    err.status = 400;
+    return next(err);
+  }
+
+  // surround in try/catch to forward any Errors on to Express
+  let hike;
+  try {
+    hike = await createHike({
+      title: req.body.title,
+      date_created: req.body.date_created,
+      stats: req.body.stats,
+    });
+  } catch (err) {
+    return next(err);
+  }
+
+  res.status(201).json(hike);
 
 });
 

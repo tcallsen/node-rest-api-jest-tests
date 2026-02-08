@@ -82,8 +82,44 @@ const getPhotosByTimeRange = async function(startTime, endTime) {
 
 }
 
+/**
+ * Creates a new hike with the supplied data. Sends a GraphQL mutation to
+ * persist the hike and returns the created resource.
+ * 
+ * @param {Object} hikeData Object containing hike properties.
+ * @param {string} hikeData.title Title of the hike.
+ * @param {string} hikeData.date_created ISO 8601 date string.
+ * @param {Object} [hikeData.stats] Optional stats object.
+ * @returns {Object} Object containing the created hike.
+ */
+const createHike = async function(hikeData) {
+
+  const query = gql`
+    mutation CreateHike($object: routes_public_insert_input!) {
+      hike: insert_routes_public_one(object: $object) {
+        route_id
+        title
+        date_created
+        stats
+      }
+    }
+  `;
+
+  const variables = {
+    object: {
+      title: hikeData.title,
+      date_created: hikeData.date_created,
+      ...(hikeData.stats && { stats: hikeData.stats }),
+    },
+  };
+
+  return request(GRAPHQL_API_ENDPOINT, query, variables);
+
+}
+
 export {
   getRecentHikes,
   getHike,
   getPhotosByTimeRange,
+  createHike,
 }

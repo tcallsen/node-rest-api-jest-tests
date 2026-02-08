@@ -73,6 +73,7 @@ describe('Hikes Route Tests', () => {
   test('Should return 400 if invalid /hikes/{id} supplied', async () => {
     const rootRouteResponse = await request(app).get("/hikes/invalid-hike-id");
     expect(rootRouteResponse.statusCode).toBe(400);
+    expect(rootRouteResponse.body.error).toBeDefined();
   });
 
   test('Should return 401 for non-supported routes', async () => {
@@ -93,6 +94,154 @@ describe('Hikes Route Tests', () => {
     
     const rootRouteResponse = await request(app).get("/hikes/123");
     expect(rootRouteResponse.statusCode).toBe(404);
+    expect(rootRouteResponse.body.error).toBe('hike not found');
   });
-  
+
+  describe('POST /hikes', () => {
+
+    test('should create a hike and return 201 with valid body', async () => {
+
+      // mock createHike response for this test
+      jest.spyOn(hikeService, 'createHike').mockImplementation(async () => {
+        return {
+          "hike": {
+            "route_id": 456,
+            "title": "Mt. Rainier",
+            "date_created": "2026-02-08T10:00:00Z",
+            "stats": null
+          }
+        };
+      });
+
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(201);
+      expect(response.body.hike).toBeDefined();
+      expect(response.body.hike.route_id).toBe(456);
+      expect(response.body.hike.title).toBe('Mt. Rainier');
+    });
+
+    test('should create a hike with optional stats and return 201', async () => {
+
+      // mock createHike response for this test
+      jest.spyOn(hikeService, 'createHike').mockImplementation(async () => {
+        return {
+          "hike": {
+            "route_id": 456,
+            "title": "Mt. Rainier",
+            "date_created": "2026-02-08T10:00:00Z",
+            "stats": { "distance": 12 }
+          }
+        };
+      });
+
+      const response = await request(app)
+        .post("/hikes")
+        .send({
+          title: "Mt. Rainier",
+          date_created: "2026-02-08T10:00:00Z",
+          stats: { distance: 12 }
+        });
+      expect(response.statusCode).toBe(201);
+      expect(response.body.hike).toBeDefined();
+      expect(response.body.hike.stats.distance).toBe(12);
+    });
+
+    test('should return 400 when title is missing', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('title');
+    });
+
+    test('should return 400 when title is an empty string', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "", date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('title');
+    });
+
+    test('should return 400 when title is only whitespace', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "   ", date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('title');
+    });
+
+    test('should return 400 when title is not a string', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: 999, date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('title');
+    });
+
+    test('should return 400 when date_created is missing', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('date_created');
+    });
+
+    test('should return 400 when date_created is not a valid date', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "not-a-date" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('date_created');
+    });
+
+    test('should return 400 when stats is a string instead of object', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "2026-02-08T10:00:00Z", stats: "invalid" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('stats');
+    });
+
+    test('should return 400 when stats is null', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "2026-02-08T10:00:00Z", stats: null });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('stats');
+    });
+
+    test('should return 400 when stats is an array', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "2026-02-08T10:00:00Z", stats: [1, 2] });
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toContain('stats');
+    });
+
+    test('should return 400 when body is empty', async () => {
+      const response = await request(app)
+        .post("/hikes")
+        .send({});
+      expect(response.statusCode).toBe(400);
+      expect(response.body.error).toBeDefined();
+    });
+
+    test('should return 500 when createHike throws an unexpected error', async () => {
+
+      // mock createHike to throw an error without a status property
+      jest.spyOn(hikeService, 'createHike').mockImplementation(() => {
+        throw new Error('unexpected service failure');
+      });
+
+      const response = await request(app)
+        .post("/hikes")
+        .send({ title: "Mt. Rainier", date_created: "2026-02-08T10:00:00Z" });
+      expect(response.statusCode).toBe(500);
+      expect(response.body.error).toBe('unexpected service failure');
+    });
+
+  });
+
 });
